@@ -2,9 +2,8 @@
 
 This file is managed by `agent-commons`.
 
-@rules/workflow.md
-@rules/defaults.md
-@rules/rtk.md
+Shared rules are linked into `~/.claude/rules/`, which Claude Code loads on its own; none is imported here, so a layer can be left out without a dangling import.
+
 # graphify
 - **graphify** (`~/.claude/skills/graphify/SKILL.md`) - any input to knowledge graph. Trigger: `/graphify`
 When the user types `/graphify`, invoke the Skill tool with `skill: "graphify"` before doing anything else.

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { linkPath, type LinkContext } from "../src/linker";
 import { isSectionSelection } from "../src/sections";
+import { parseLayerList } from "../src/layers";
 import { syncAgentCommons } from "../src/sync";
 
 const TEMP_PREFIX = join(tmpdir(), "agent-commons-test-");
@@ -205,6 +206,14 @@ describe("syncAgentCommons", () => {
     expect(() =>
       syncAgentCommons({ root, home, only: "bad-section" as never, logger: () => undefined }),
     ).toThrow("Unknown section: bad-section");
+  });
+});
+
+describe("parseLayerList", () => {
+  it("splits on commas and whitespace, and treats an empty list as every layer", () => {
+    expect(parseLayerList("base, work  cloud")).toEqual(["base", "work", "cloud"]);
+    expect(parseLayerList(" , ")).toBeUndefined();
+    expect(parseLayerList(undefined)).toBeUndefined();
   });
 });
 

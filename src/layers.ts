@@ -27,6 +27,12 @@ export function collectRules(root: string, layers?: readonly string[]): LayerIte
   return collect(root, isRule, layers);
 }
 
+/** Comma- or space-separated layer names; undefined (meaning every layer) when the list is empty or unset. */
+export function parseLayerList(value: string | undefined): string[] | undefined {
+  const layers = (value ?? "").split(/[\s,]+/).filter(Boolean);
+  return layers.length > 0 ? layers : undefined;
+}
+
 /** Layer names present under a content root. */
 export function listLayers(root: string): string[] {
   return sortedEntries(root)

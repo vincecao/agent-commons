@@ -51,6 +51,7 @@ Payload selection derives from `git ls-files --others --ignored` on the public r
 - Private live rules: `rules/<rule>.md` or `rules/<layer>/<rule>.md` (gitignored except `.gitkeep`)
 - Private live skills: `skills/<name>/SKILL.md` or `skills/<layer>/<name>/SKILL.md` (gitignored except `skills/harness/`)
 - Layers are any folder names; sync flattens them, fails on duplicate names, and prunes stale managed links. `pnpm sync --layers a,b` installs a subset.
+- `AGENT_COMMONS_LAYERS` holds a machine's standing selection (`--layers` overrides it). In a container where the payload is a sibling clone, `scripts/attach-payload.sh <payload-dir>` links it in and syncs.
 - Public examples: `examples/`
 - Agent entrypoints: `profiles/<agent>/`
 - Entrypoints: `scripts/sync-agent-commons.ts`, `scripts/private-backup.sh`; logic in `src/`

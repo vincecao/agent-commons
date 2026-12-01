@@ -124,7 +124,18 @@ rules/<layer>/<rule>.md
 - Installed names are flat, so a skill or rule name must be unique across layers; sync fails on a duplicate and names both paths.
 - Only one level of layers is read. Deeper folders belong to the skill. Dot-folders and `node_modules` are never layers; a layer may be a symlink to a folder elsewhere.
 - An unknown name in `--layers` is an error, so a typo cannot uninstall everything.
+- `AGENT_COMMONS_LAYERS` (comma- or space-separated) is the standing selection for a machine or container; `--layers` overrides it. Set it once in your shell profile instead of repeating the flag.
 - Profile entrypoints that import a rule by name (for example `@rules/<file>.md`) need the layer holding that rule to stay selected.
+
+### Payload cloned beside the harness (cloud containers, CI)
+
+Where the private repo is a sibling clone rather than restored through `.git-private`, attach it:
+
+```bash
+AGENT_COMMONS_LAYERS=a,b bash scripts/attach-payload.sh ../<payload-clone>
+```
+
+It links the payload's layers, root-level items and profile files into this worktree (all on gitignored paths, never over tracked content), installs dependencies if needed, and runs the sync for the sections in `AGENT_COMMONS_SECTIONS` (default `claude agents`). The same selection mechanism then serves a laptop and a container; only the list differs.
 
 ## Private content policy
 
