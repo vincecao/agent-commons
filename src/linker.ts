@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, unlinkSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { safeLstat, shellQuote } from "./fs-utils";
+import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, statSync, symlinkSync, unlinkSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
+import { safeLstat, shellQuote, sortedEntries } from "./fs-utils";
 
 const OWNER_FILE = ".agent-commons-id";
 const OWNER_KEY = "agent-commons/v1";
@@ -10,6 +10,7 @@ export interface LinkTotals {
   relinked: number;
   backedUp: number;
   ok: number;
+  pruned: number;
 }
 
 export interface LinkContext {
@@ -54,6 +55,26 @@ export function linkPath(src: string, dest: string, context: LinkContext): void 
   context.log(`relink ${dest} -> ${src} (was ${current})`);
   run(context, ["unlink", dest], () => unlinkSync(dest));
   link(src, dest, context);
+}
+
+/**
+ * Remove links this tool made (same name as their target, pointing into srcRoot) that are not in `keep`.
+ * User files and hand-made aliases are never touched.
+ */
+export function pruneLinks(srcRoot: string, destRoot: string, keep: ReadonlySet<string>, context: LinkContext): void {
+  if (!existsSync(destRoot) || !statSync(destRoot).isDirectory()) return;
+  const prefix = resolve(srcRoot) + sep;
+
+  for (const entry of sortedEntries(destRoot)) {
+    if (!entry.isSymbolicLink() || keep.has(entry.name)) continue;
+    const dest = join(destRoot, entry.name);
+    const target = readlinkSync(dest);
+    if (!resolve(destRoot, target).startsWith(prefix) || basename(target) !== entry.name) continue;
+
+    context.totals.pruned += 1;
+    context.log(`prune  ${dest} (was ${target})`);
+    run(context, ["unlink", dest], () => unlinkSync(dest));
+  }
 }
 
 function backupThenLink(src: string, dest: string, context: LinkContext, reason: string): void {

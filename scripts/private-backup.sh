@@ -12,7 +12,7 @@
 # inversion inside this git dir would silently match nothing.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PRIVATE_GIT_DIR="$ROOT/.git-private"
 PRIVATE_REMOTE="${AGENT_COMMONS_PRIVATE_REMOTE:-https://github.com/vincecao/agent-commons-sync.git}"
 PRIVATE_BRANCH=main
@@ -40,7 +40,10 @@ PAYLOAD_EXCLUDES=(
 
 # Public-repo ignores are the source of truth; anything it tracks stays out.
 payload_files() {
-  git -C "$ROOT" ls-files --others --ignored --exclude-standard -z -- . "${PAYLOAD_EXCLUDES[@]}"
+  # Nested git checkouts list as one `dir/` entry that pathspec excludes do not
+  # match and `git add` would record as a gitlink; drop them.
+  git -C "$ROOT" ls-files --others --ignored --exclude-standard -z -- . "${PAYLOAD_EXCLUDES[@]}" |
+    perl -0ne 'print unless m{/\0?\z}'
 }
 
 pgit() { git --git-dir="$PRIVATE_GIT_DIR" --work-tree="$ROOT" "$@"; }
@@ -110,8 +113,20 @@ new_payload() {
   comm -23 <(payload_files | tr '\0' '\n' | sort) <(pgit ls-files | sort)
 }
 
+# Nested git checkouts that payload_files drops; never backed up, so say so.
+nested_checkouts() {
+  git -C "$ROOT" ls-files --others --ignored --exclude-standard -- . "${PAYLOAD_EXCLUDES[@]}" |
+    grep '/$' | grep -Ev '(^|/)tmp/' || true
+}
+
 cmd_status() {
   require_init
+  local nested
+  nested="$(nested_checkouts)"
+  if [[ -n "$nested" ]]; then
+    echo "not backed up (nested git checkouts; back them up from their own repo):"
+    printf '%s\n' "$nested" | sed 's/^/ !! /'
+  fi
   echo "tracked payload files: $(pgit ls-files | wc -l | tr -d ' ')"
   pgit status --short || true
   local fresh

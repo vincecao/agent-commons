@@ -1,16 +1,16 @@
-#!/usr/bin/env -S tsx
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command, InvalidArgumentError } from "commander";
-import { SECTION_NAMES, isSectionSelection, type SectionSelection } from "../../../src/sections";
-import { syncAgentCommons } from "../../../src/sync";
+import { SECTION_NAMES, isSectionSelection, type SectionSelection } from "../src/sections";
+import { syncAgentCommons } from "../src/sync";
 
 interface CliOptions {
   dryRun?: boolean;
   home: string;
   only: SectionSelection;
+  layers?: string[];
   root?: string;
 }
 
@@ -23,6 +23,7 @@ program
   .option("--home <path>", "target home directory", process.env.HOME ?? "")
   .option("--root <path>", "agent-commons repo root; defaults to this checkout")
   .option("--only <section>", `link one section: ${[...SECTION_NAMES, "all"].join(", ")}`, parseSection, "all")
+  .option("--layers <names>", "content layers under skills/ and rules/, comma-separated or repeated; default all", parseLayers)
   .action((options: CliOptions) => {
     const root = resolve(options.root ?? findRepoRoot(dirname(fileURLToPath(import.meta.url))));
     const home = resolve(options.home);
@@ -31,6 +32,7 @@ program
       root,
       home,
       only: options.only,
+      layers: options.layers,
       dryRun: options.dryRun ?? false,
     });
 
@@ -42,6 +44,12 @@ program.parse();
 function parseSection(value: string): SectionSelection {
   if (isSectionSelection(value)) return value;
   throw new InvalidArgumentError(`unknown section: ${value}`);
+}
+
+function parseLayers(value: string, previous: string[] = []): string[] {
+  const layers = value.split(",").map(layer => layer.trim()).filter(Boolean);
+  if (layers.length === 0) throw new InvalidArgumentError("expected at least one layer name");
+  return [...previous, ...layers];
 }
 
 function findRepoRoot(startDir: string): string {
@@ -60,7 +68,7 @@ function findRepoRoot(startDir: string): string {
 // remotes (last fetched state; no network). Never changes the exit code.
 function warnUnsyncedPayload(root: string): void {
   if (process.env.AGENT_COMMONS_NO_CHECK) return;
-  const script = resolve(root, "skills/agent-commons/scripts/private-backup.sh");
+  const script = resolve(root, "scripts/private-backup.sh");
   if (!existsSync(script) || !existsSync(resolve(root, ".git-private"))) return;
   spawnSync("bash", [script, "check", "--warn", "--no-fetch"], { stdio: "inherit" });
 }

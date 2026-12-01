@@ -39,7 +39,7 @@ Daily flow is `pnpm sync`, `pnpm backup sync`, `pnpm check`. `pnpm sync` warns (
 Fresh machine, after cloning the public repo:
 
 ```bash
-bash skills/agent-commons/scripts/private-backup.sh restore
+bash scripts/private-backup.sh restore
 pnpm install && pnpm sync
 ```
 
@@ -47,11 +47,13 @@ Payload selection derives from `git ls-files --others --ignored` on the public r
 
 ## Source layout
 
-- Private live rules: `rules/` (gitignored except `.gitkeep`)
-- Private live skills: `skills/<name>/SKILL.md` (gitignored except allowlisted public skills)
+- This public repo is harness only; all content is private payload. Do not add content skills here.
+- Private live rules: `rules/<rule>.md` or `rules/<layer>/<rule>.md` (gitignored except `.gitkeep`)
+- Private live skills: `skills/<name>/SKILL.md` or `skills/<layer>/<name>/SKILL.md` (gitignored except `skills/harness/`)
+- Layers are any folder names; sync flattens them, fails on duplicate names, and prunes stale managed links. `pnpm sync --layers a,b` installs a subset.
 - Public examples: `examples/`
 - Agent entrypoints: `profiles/<agent>/`
-- Sync implementation: `skills/agent-commons/scripts/sync-agent-commons.ts`
+- Entrypoints: `scripts/sync-agent-commons.ts`, `scripts/private-backup.sh`; logic in `src/`
 
 ## Safety invariant
 

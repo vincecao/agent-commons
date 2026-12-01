@@ -2,7 +2,7 @@
 
 This top-level `RULES.md` is the OMP sticky always-apply entrypoint.
 
-Keep shared rules in `rules/`; this profile file may summarize or point to them. For OMP-native rule discovery, `rules/*.md` is also linked into `~/.omp/agent/rules/`.
+Keep shared rules in `rules/`; this profile file may summarize or point to them. For OMP-native rule discovery, `rules/*.md` and `rules/<layer>/*.md` are also linked into `~/.omp/agent/rules/`.
 
 ## Defaults
 

@@ -208,6 +208,117 @@ describe("syncAgentCommons", () => {
   });
 });
 
+describe("content layers", () => {
+  const skill = (layer: string, name: string) => join(root, "skills", layer, name, "SKILL.md");
+
+  beforeEach(() => {
+    writeFile(skill("base", "generic"), "---\nname: generic\n---\n");
+    writeFile(skill("extra", "deploy"), "---\nname: deploy\n---\n");
+    writeFile(join(root, "rules", "extra", "tracker.md"), "# Tracker\n");
+  });
+
+  it("flattens every layer into the agent's skill and rule directories", () => {
+    syncAgentCommons({ root, home, only: "omp", logger: () => undefined });
+
+    const skills = join(home, ".omp", "agent", "skills");
+    expect(readlinkSync(join(skills, "generic"))).toBe(join(root, "skills", "base", "generic"));
+    expect(readlinkSync(join(skills, "deploy"))).toBe(join(root, "skills", "extra", "deploy"));
+    expect(readlinkSync(join(skills, "example"))).toBe(join(root, "skills", "example"));
+    expect(existsSync(join(skills, "base"))).toBe(false);
+    expect(readlinkSync(join(home, ".omp", "agent", "rules", "tracker.md"))).toBe(join(root, "rules", "extra", "tracker.md"));
+  });
+
+  it("installs only the selected layers plus root-level items", () => {
+    syncAgentCommons({ root, home, only: "omp", layers: ["base"], logger: () => undefined });
+
+    const skills = join(home, ".omp", "agent", "skills");
+    expect(existsSync(join(skills, "generic"))).toBe(true);
+    expect(existsSync(join(skills, "example"))).toBe(true);
+    expect(existsSync(join(skills, "deploy"))).toBe(false);
+    expect(existsSync(join(home, ".omp", "agent", "rules", "tracker.md"))).toBe(false);
+  });
+
+  it("prunes managed links that left the selection and keeps user files", () => {
+    const skills = join(home, ".omp", "agent", "skills");
+    syncAgentCommons({ root, home, only: "omp", logger: () => undefined });
+    writeFile(join(skills, "mine", "SKILL.md"), "user skill\n");
+    symlinkSync(join(tempDir, "elsewhere"), join(skills, "foreign"));
+
+    const summary = syncAgentCommons({ root, home, only: "omp", layers: ["base"], logger: () => undefined });
+
+    expect(summary.pruned).toBe(2);
+    expect(safeExists(join(skills, "deploy"))).toBe(false);
+    expect(existsSync(join(skills, "mine", "SKILL.md"))).toBe(true);
+    expect(readlinkSync(join(skills, "foreign"))).toBe(join(tempDir, "elsewhere"));
+  });
+
+  it("does not prune during dry-run", () => {
+    syncAgentCommons({ root, home, only: "omp", logger: () => undefined });
+
+    const summary = syncAgentCommons({ root, home, only: "omp", layers: ["base"], dryRun: true, logger: () => undefined });
+
+    expect(summary.pruned).toBe(2);
+    expect(existsSync(join(home, ".omp", "agent", "skills", "deploy"))).toBe(true);
+  });
+
+  it("rejects an unknown layer before touching anything", () => {
+    syncAgentCommons({ root, home, only: "omp", logger: () => undefined });
+
+    expect(() => syncAgentCommons({ root, home, only: "omp", layers: ["bsae"], logger: () => undefined })).toThrow(
+      /Unknown layer: bsae/,
+    );
+    expect(existsSync(join(home, ".omp", "agent", "skills", "generic"))).toBe(true);
+  });
+
+  it("keeps hand-made aliases into the source tree when pruning", () => {
+    const skills = join(home, ".omp", "agent", "skills");
+    syncAgentCommons({ root, home, only: "omp", logger: () => undefined });
+    symlinkSync(join(root, "skills", "extra", "deploy"), join(skills, "my-alias"));
+
+    syncAgentCommons({ root, home, only: "omp", layers: ["base"], logger: () => undefined });
+
+    expect(readlinkSync(join(skills, "my-alias"))).toBe(join(root, "skills", "extra", "deploy"));
+    expect(safeExists(join(skills, "deploy"))).toBe(false);
+  });
+
+  it("migrates a flat link to its new layer path without a backup", () => {
+    const dest = join(home, ".omp", "agent", "skills", "generic");
+    mkdirSync(dirname(dest), { recursive: true });
+    symlinkSync(join(root, "skills", "generic"), dest);
+
+    const summary = syncAgentCommons({ root, home, only: "omp", logger: () => undefined });
+
+    expect(summary.backedUp).toBe(0);
+    expect(readlinkSync(dest)).toBe(join(root, "skills", "base", "generic"));
+  });
+
+  it("ignores dot-folders and node_modules, and follows a symlinked layer", () => {
+    writeFile(join(root, "skills", ".hidden", "ghost", "SKILL.md"), "x\n");
+    writeFile(join(root, "skills", "node_modules", "pkg", "SKILL.md"), "x\n");
+    writeFile(join(tempDir, "shared", "remote", "SKILL.md"), "x\n");
+    symlinkSync(join(tempDir, "shared"), join(root, "skills", "linked"));
+
+    syncAgentCommons({ root, home, only: "omp", logger: () => undefined });
+
+    const skills = join(home, ".omp", "agent", "skills");
+    expect(existsSync(join(skills, "ghost"))).toBe(false);
+    expect(existsSync(join(skills, "pkg"))).toBe(false);
+    expect(readlinkSync(join(skills, "remote"))).toBe(join(root, "skills", "linked", "remote"));
+  });
+
+  it("rejects a folder that is both a skill and a layer", () => {
+    writeFile(join(root, "skills", "base", "SKILL.md"), "x\n");
+
+    expect(() => syncAgentCommons({ root, home, only: "omp", logger: () => undefined })).toThrow(/also contains items/);
+  });
+
+  it("rejects the same skill name in two layers", () => {
+    writeFile(skill("extra", "generic"), "---\nname: generic\n---\n");
+
+    expect(() => syncAgentCommons({ root, home, only: "omp", logger: () => undefined })).toThrow(/Duplicate name "generic"/);
+  });
+});
+
 describe("linkPath", () => {
   it("throws before writing when source is missing", () => {
     const context: LinkContext = {
@@ -215,13 +326,22 @@ describe("linkPath", () => {
       dryRun: false,
       timestamp: "20260102030405",
       log: () => undefined,
-      totals: { linked: 0, relinked: 0, backedUp: 0, ok: 0 },
+      totals: { linked: 0, relinked: 0, backedUp: 0, ok: 0, pruned: 0 },
     };
 
     expect(() => linkPath(join(root, "missing"), join(home, "dest"), context)).toThrow("Missing source");
     expect(existsSync(home)).toBe(false);
   });
 });
+
+function safeExists(path: string): boolean {
+  try {
+    readlinkSync(path);
+    return true;
+  } catch {
+    return existsSync(path);
+  }
+}
 
 function writeFile(path: string, content: string): void {
   mkdirSync(dirname(path), { recursive: true });

@@ -22,12 +22,17 @@ Three commands cover the day:
 
 Tooling changes (tracked files) still go through ordinary `git add/commit/push`.
 
+## Harness only
+
+This public repo is a harness: the sync CLI, agent path mapping, profile entrypoints, the backup script, and examples. It ships no opinions about how you work. All real content (rules, skills, how you group them) is private payload from the second repo. The harness never names or interprets your content; it only discovers and links it. The one tracked skill, `skills/harness/agent-commons/`, documents the harness itself.
+
 ## What this repo does
 
 - Stores private local rule files in ignored `rules/`.
 - Stores private local Agent Skills in ignored `skills/`.
 - Stores tool-specific entrypoints in `profiles/<agent>/`.
-- Runs `skills/agent-commons/scripts/sync-agent-commons.ts` to install symlinks into local agent config paths.
+- Runs `scripts/sync-agent-commons.ts` to install symlinks into local agent config paths.
+- Flattens content layers (see [Content layers](#content-layers)) into each agent's single skill and rule directory, and prunes managed links whose source is gone or deselected.
 - Backs up pre-existing user files before replacing them with managed symlinks.
 - Uses `.agent-commons-id` to identify links from another `agent-commons` checkout and relink them safely.
 
@@ -62,14 +67,15 @@ pnpm sync --home /tmp/agent-home --only cursor
 ```text
 .
 ├── .agent-commons-id              # Ownership marker for safe relinking
-├── rules/                         # Ignored: your private synced rule files
+├── rules/                         # Ignored: your private rule files, flat or in layer folders
 │   └── .gitkeep
-├── skills/                        # Ignored: your private synced Agent Skills
+├── skills/                        # Ignored: your private Agent Skills, flat or in layer folders
 │   ├── .gitkeep
-│   └── agent-commons/             # Tracked public management skill
-│       ├── SKILL.md
-│       └── scripts/
-│           └── sync-agent-commons.ts
+│   └── harness/agent-commons/     # Tracked: the harness's own management skill
+│       └── SKILL.md
+├── scripts/                       # Tracked harness entrypoints
+│   ├── sync-agent-commons.ts      # `pnpm sync`
+│   └── private-backup.sh          # `pnpm backup`, `pnpm check`
 ├── examples/                      # Tracked examples; safe for public repo
 │   ├── profiles/
 │   │   └── omp/mcp.json           # Template for the ignored personal mcp.json
@@ -93,7 +99,8 @@ pnpm sync --home /tmp/agent-home --only cursor
 │   └── opencode/AGENTS.md
 ├── src/
 │   ├── fs-utils.ts
-│   ├── linker.ts                  # Safe symlink/backup behavior
+│   ├── layers.ts                  # Layer discovery and duplicate-name check
+│   ├── linker.ts                  # Safe symlink/backup/prune behavior
 │   ├── sections.ts                # Agent path mapping
 │   └── sync.ts                    # Core sync orchestration
 └── tests/
@@ -101,19 +108,35 @@ pnpm sync --home /tmp/agent-home --only cursor
     └── sync.test.ts
 ```
 
+## Content layers
+
+Agents read one flat directory of skills and one of rules. The source side may be grouped into layers so content stays modular:
+
+```text
+skills/<skill>/SKILL.md            # root level: always installed
+skills/<layer>/<skill>/SKILL.md    # a layer: any folder that is not itself a skill
+rules/<rule>.md
+rules/<layer>/<rule>.md
+```
+
+- Layers are discovered, never declared. Name and number them however you like; the harness attaches no meaning to a layer name.
+- Every layer installs by default. `pnpm sync --layers a,b` installs only those layers plus root-level items, and prunes managed links from the rest. Fewer installed skills means fewer skill descriptions loaded into every agent session.
+- Installed names are flat, so a skill or rule name must be unique across layers; sync fails on a duplicate and names both paths.
+- Only one level of layers is read. Deeper folders belong to the skill. Dot-folders and `node_modules` are never layers; a layer may be a symlink to a folder elsewhere.
+- An unknown name in `--layers` is an error, so a typo cannot uninstall everything.
+- Profile entrypoints that import a rule by name (for example `@rules/<file>.md`) need the layer holding that rule to stay selected.
+
 ## Private content policy
 
-`rules/` and `skills/` are intentionally gitignored so personal prompts, workflows, and local machine assumptions do not get pushed by accident. Tracked exceptions are the public skills `skills/agent-commons/` (management skill and sync CLI) and `skills/obsidian-vault/`. Individual profile files join the ignore list when they carry absolute machine paths or employer-specific conventions.
+`rules/` and `skills/` are intentionally gitignored so personal prompts, workflows, and local machine assumptions do not get pushed by accident. The one tracked exception is `skills/harness/`, which holds the management skill for the harness itself. How you name and fill your own layers is private. Individual profile files join the ignore list when they carry absolute machine paths or employer-specific conventions.
 
 ```gitignore
 /rules/*
 !/rules/.gitkeep
 /skills/*
 !/skills/.gitkeep
-!/skills/agent-commons/
-!/skills/agent-commons/**
-!/skills/obsidian-vault/
-!/skills/obsidian-vault/**
+!/skills/harness/
+!/skills/harness/**
 /Agent Learning/
 /.obsidian/
 /review-state/
@@ -137,10 +160,10 @@ Two repos share one working tree at `~/agent-commons`:
 
 | Repo | Git dir | Visibility | Owns |
 |---|---|---|---|
-| `vincecao/agent-commons` | `.git` | public | harness: `src/`, `examples/`, `profiles/`, `skills/agent-commons/`, `skills/obsidian-vault/` |
+| `vincecao/agent-commons` | `.git` | public | harness: `src/`, `scripts/`, `examples/`, `profiles/`, `skills/harness/` |
 | `vincecao/agent-commons-sync` | `.git-private` | private | everything the public repo ignores: `rules/`, private `skills/*`, `Agent Learning/`, `.obsidian/`, machine-specific profile files |
 
-The payload is exactly the set of files the public `.gitignore` excludes, minus build output and machine junk, so privatizing one more file means adding it to `.gitignore` and running `pnpm backup save` — no list to maintain in two places. `skills/agent-commons/scripts/private-backup.sh` drives the private git dir over the same worktree and force-adds that set, because the worktree `.gitignore` outranks `.git-private/info/exclude` and an ignore inversion inside the private git dir would silently match nothing.
+The payload is exactly the set of files the public `.gitignore` excludes, minus build output and machine junk, so privatizing one more file means adding it to `.gitignore` and running `pnpm backup save` — no list to maintain in two places. `scripts/private-backup.sh` drives the private git dir over the same worktree and force-adds that set, because the worktree `.gitignore` outranks `.git-private/info/exclude` and an ignore inversion inside the private git dir would silently match nothing.
 
 Profile entrypoints stay public so a fresh clone of the harness alone still links working defaults. Only files that cannot be shared move to the payload: `profiles/omp/mcp.json` (absolute binary paths for local MCP servers, with a shareable template in `examples/profiles/omp/mcp.json`) and `profiles/claude/RULES.md` (employer-specific ticket conventions).
 
@@ -174,7 +197,7 @@ Override the remote with `AGENT_COMMONS_PRIVATE_REMOTE`.
 ```bash
 gh repo clone vincecao/agent-commons ~/agent-commons
 cd ~/agent-commons
-bash skills/agent-commons/scripts/private-backup.sh restore
+bash scripts/private-backup.sh restore
 pnpm install
 pnpm sync
 ```
@@ -206,8 +229,8 @@ No path is tracked by both repos, so `git status` stays clean on both sides: the
 The sync command scans repo content. Adding a new private rule, skill, or profile file usually needs no script change.
 
 ```text
-skills/*/SKILL.md        -> every configured skill root
-rules/*.md, rules/*.mdc  -> every configured rule root
+skills/[<layer>/]*/SKILL.md          -> every configured skill root
+rules/[<layer>/]*.md, *.mdc          -> every configured rule root
 profiles/<agent>/**      -> that agent's profile root, preserving nested paths
 ```
 
@@ -303,7 +326,8 @@ Hermes-specific caveat: Hermes's `~/.hermes/SOUL.md` is the agent's system promp
 ## For agents editing this repo
 
 - Treat `rules/` and `skills/` as private local state; they are ignored by git on purpose.
-- Keep only public/shareable skills under explicit `.gitignore` allowlists such as `skills/agent-commons/`.
+- This repo is a harness. Do not add content skills or rules to it, and do not teach the sync code what any layer name means.
+- The only tracked skill is `skills/harness/agent-commons/`.
 - Put public/shareable examples under `examples/`, not live `rules/` or private `skills/`.
 - Keep tool-specific entrypoints under `profiles/<agent>/`.
 - Do not hardcode new file names in sync logic unless adding a new agent section.

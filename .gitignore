@@ -26,10 +26,9 @@ yarn-error.log*
 !/rules/.gitkeep
 /skills/*
 !/skills/.gitkeep
-!/skills/agent-commons/
-!/skills/agent-commons/**
-!/skills/obsidian-vault/
-!/skills/obsidian-vault/**
+# the only public skill: the harness's own management skill
+!/skills/harness/
+!/skills/harness/**
 
 # personal Obsidian learning vault (skill-feedback records)
 /Agent Learning/
@@ -42,7 +41,7 @@ yarn-error.log*
 /profiles/omp/mcp.json
 /profiles/claude/RULES.md
 
-# private payload repo (see skills/agent-commons/scripts/private-backup.sh)
+# private payload repo (see scripts/private-backup.sh)
 /.git-private/
 
 # sync backups
@@ -51,3 +50,6 @@ yarn-error.log*
 # temp files
 .tmp/
 tmp/
+
+# stray review output written at repo root (private payload)
+/goldfish/
