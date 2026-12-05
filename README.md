@@ -19,6 +19,7 @@ Three commands cover the day:
 | `pnpm sync` | Links rules, skills and profiles into every agent (`--dry-run` to preview). Warns, without failing, if private content is unsaved or either repo is out of step with its remote. |
 | `pnpm backup sync` | Backs up private content: save (commit new and changed files), pull from the private remote (fast-forward or rebase), push. Stops with a message on a conflict; never forces. |
 | `pnpm check` | Fetches both remotes, shows `status -sb` and pending pushes/pulls/changes for the public and private repo, then `all synced` or what's pending (exit 1). `--no-fetch` skips the network. |
+| `pnpm audit:harness` | Enforces the harness boundary: fails if content paths are public-tracked or both repos track the same file; warns on unclassified public files and unsaved payload. |
 
 Tooling changes (tracked files) still go through ordinary `git add/commit/push`.
 
@@ -75,7 +76,9 @@ pnpm sync --home /tmp/agent-home --only cursor
 │       └── SKILL.md
 ├── scripts/                       # Tracked harness entrypoints
 │   ├── sync-agent-commons.ts      # `pnpm sync`
-│   └── private-backup.sh          # `pnpm backup`, `pnpm check`
+│   ├── private-backup.sh          # `pnpm backup`, `pnpm check`, `pnpm audit:harness`
+│   ├── auto-sync.sh               # 12h scheduled sync (LaunchAgent on macOS)
+│   └── attach-payload.sh          # link a sibling payload clone, then sync
 ├── examples/                      # Tracked examples; safe for public repo
 │   ├── profiles/
 │   │   └── omp/mcp.json           # Template for the ignored personal mcp.json
@@ -136,6 +139,41 @@ AGENT_COMMONS_LAYERS=a,b bash scripts/attach-payload.sh ../<payload-clone>
 ```
 
 It links the payload's layers, root-level items and profile files into this worktree (all on gitignored paths, never over tracked content), installs dependencies if needed, and runs the sync for the sections in `AGENT_COMMONS_SECTIONS` (default `claude agents`). The same selection mechanism then serves a laptop and a container; only the list differs.
+
+## Cloud agents
+
+Cloud/agent-container sessions (Claude Code cloud, Devin, Codex cloud, CI runners, devcontainers) get the same rules and skills as a laptop, through the same sync — the difference is only *which layers* are installed and *where the payload comes from*.
+
+**Work vs personal.** Before setting up or running a cloud session, ask the user whether the session is **work** or **personal**. The answer picks the layer selection (`AGENT_COMMONS_LAYERS`):
+
+| Context | Typical layers |
+|---|---|
+| Personal | `personal`, `personal-cloud`, `base`, `local` |
+| Work | `work`, `work-cloud`, `base`, `local` |
+
+When in doubt, ask — do not guess from the repo or task text. A work session must not pull personal layers and vice versa.
+
+**Set up a cloud container:**
+
+```bash
+# 1. clone the public harness
+gh repo clone vincecao/agent-commons ~/agent-commons && cd ~/agent-commons
+# 2. provide the private payload — either restore through .git-private,
+#    or clone agent-commons-sync as a sibling and attach it:
+git clone https://github.com/vincecao/agent-commons-sync.git ../agent-commons-payload
+AGENT_COMMONS_LAYERS=work-cloud,base,local bash scripts/attach-payload.sh ../agent-commons-payload
+# 3. install agent CLIs' config as usual
+pnpm install && pnpm sync
+```
+
+`attach-payload.sh` links the payload's layers, root items and profile files into the worktree on gitignored paths, installs deps, and syncs only the sections in `AGENT_COMMONS_SECTIONS` (default `claude agents`). It never writes tracked content.
+
+**Keep cloud sessions in sync.** A cloud session's memory of rules/skills is only as fresh as its last sync. The contract for every cloud agent:
+
+- At session start (or when the user asks for commons/rules/skills), run `pnpm sync` so links reflect the current payload — and `pnpm check` if the session will commit or push agent-facing changes.
+- When the session learns something durable (a corrected rule, a new workflow, a preference), write it into the private payload paths (`rules/`, `skills/<layer>/`, `Agent Learning/`) and run `pnpm backup sync` so other machines and future sessions get it. Never write personal/work content into public-tracked paths — `pnpm audit:harness` enforces this.
+- Re-sync periodically (the laptop's 12h `auto-sync.sh` covers local machines; in a container, re-run `pnpm backup sync && pnpm sync` at least once per working session, and before finishing if anything changed).
+- Cloud sessions do not share a filesystem with the laptop: anything not pushed to `agent-commons-sync` is lost when the container dies.
 
 ## Private content policy
 
@@ -232,6 +270,7 @@ No path is tracked by both repos, so `git status` stays clean on both sides: the
 - **A private file should become public.** Remove it from `.gitignore`, `git add` it; the next `pnpm backup save` untracks it from the private repo.
 - **`pnpm backup sync` stops with "private repo conflict".** Both machines changed the same private file. Nothing was pushed or lost; run `pnpm backup git pull --rebase origin main`, fix the files, `pnpm backup git rebase --continue`, then `pnpm backup sync`. Never force-push.
 - **`pnpm sync` prints "agent-commons warning".** Informational; links were still made. Run `pnpm backup sync` and/or push the public repo. Set `AGENT_COMMONS_NO_CHECK=1` to silence it (e.g. with `--home` test dirs).
+- **`pnpm audit:harness` fails.** Personal/work content leaked into a public-tracked path, or both repos track the same file. Move the flagged files into the private payload (`rules/`, `skills/<layer>/`, …) and run `pnpm backup save`; the overlap case fixes itself on the next `pnpm backup sync`. The 12h `auto-sync.sh` job runs this check and notifies on failure.
 - **`restore` refuses to run.** Local files differ from the backup; save them (`pnpm backup save`) or rerun with `--force` to overwrite.
 - **A sync replaced my file.** It was moved to `*.backup.<timestamp>` next to the link; copy it back into `rules/`, `skills/` or `profiles/` and re-run `pnpm sync`.
 
