@@ -60,6 +60,8 @@ The public repo is a **harness**: sync CLI, linker, profile entrypoints, shareab
 
 Never `git add` a file under `rules/`, `skills/` (except `skills/harness/`), `Agent Learning/`, `.obsidian/`, `review-state/`, or the two machine-specific profile files to the public repo — they are gitignored; if `git add -f` or a `.gitignore` edit is needed, stop and re-route to the private payload instead.
 
+**Cloud/container sessions:** the README's "Cloud agents" section is the contract. When asked to set up or work in a cloud session, first ask the user whether it is **work or personal** — the answer selects `AGENT_COMMONS_LAYERS` (work → `work*` layers, personal → `personal*` layers; never guess). Payload comes from a sibling `agent-commons-sync` clone via `scripts/attach-payload.sh`, not `.git-private`. Cloud sessions must re-run `pnpm backup sync && pnpm sync` during the session and before finishing, since nothing persists locally.
+
 ## Source layout
 
 - This public repo is harness only; all content is private payload. Do not add content skills here.
