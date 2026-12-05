@@ -56,6 +56,8 @@ The public repo is a **harness**: sync CLI, linker, profile entrypoints, shareab
 
 **Audit (mechanical guardrail):** run `pnpm audit:harness` — it fails when content paths are public-tracked, when both repos track the same file, and warns on unclassified public files or unsaved payload. Run it after any change that adds files, and mention its result. `pnpm check` covers sync state; `pnpm audit:harness` covers the harness boundary. The 12h auto-sync job runs it too and notifies on failure.
 
+**New skill/rule workflow:** when adding or updating a skill or rule, after writing the files run a background DRY run to verify the whole pipeline before declaring done: `pnpm sync --dry-run` (link plan, no writes), `pnpm check` (both repos synced), `pnpm audit:harness` (boundary clean). Spawn it as a background bash job (`async`/`timeout:0` or a named job) so the turn isn't blocked, then read its output and fix anything it flags.
+
 Never `git add` a file under `rules/`, `skills/` (except `skills/harness/`), `Agent Learning/`, `.obsidian/`, `review-state/`, or the two machine-specific profile files to the public repo — they are gitignored; if `git add -f` or a `.gitignore` edit is needed, stop and re-route to the private payload instead.
 
 ## Source layout
