@@ -4,6 +4,7 @@
 #   pnpm backup sync   save private payload, pull (ff/rebase), push; stops on conflict
 #   pnpm sync          relink rules/skills/profiles into agent dirs (idempotent)
 #   pnpm check         verify both repos report "all synced"
+#   pnpm audit:harness enforce harness-only boundary (content must be private)
 #
 # Logs to ~/.agent-commons-sync.log; notifies via osascript when the sync fails
 # or a conflict needs a human. Never force-pushes or resolves conflicts itself.
@@ -37,5 +38,7 @@ notify() {
     notify "repos not synced after auto-sync, run \`pnpm check\` in agent-commons"
     exit 1
   fi
+  echo "--- pnpm audit:harness ---"
+  pnpm audit:harness || { echo "audit: harness boundary violation"; notify "agent-commons audit failed: personal content may be public-tracked"; exit 1; }
   echo "all synced"
 } >>"$LOG" 2>&1

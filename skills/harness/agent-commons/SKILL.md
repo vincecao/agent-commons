@@ -45,6 +45,19 @@ pnpm install && pnpm sync
 
 Payload selection derives from `git ls-files --others --ignored` on the public repo, then force-adds that list: worktree `.gitignore` outranks `.git-private/info/exclude`, so never switch it to ignore-inversion. Privatize a file by adding it to `.gitignore` and running `pnpm backup save`; keep profile entrypoints public unless they carry absolute machine paths or employer-specific conventions, so the harness stays usable on its own.
 
+## Harness-only guardrail (read before any content change)
+
+The public repo is a **harness**: sync CLI, linker, profile entrypoints, shareable examples, and this skill. It must never contain actual instructions, rules, skills, notes, config values, or anything personal or work-related. Every byte of real content lives in the private payload (`rules/`, `skills/<layer>/`, `Agent Learning/`, `review-state/`, `profiles/omp/mcp.json`, `profiles/claude/RULES.md`) and syncs through `vincecao/agent-commons-sync`.
+
+**Routing rule for any agent-commons request:**
+- "Add/update a rule, skill, prompt, note, MCP config, or agent instruction" → write it under the private payload paths in the worktree (`rules/`, `skills/<layer>/`, `profiles/omp/mcp.json`, …), never under a public-tracked path. Then `pnpm backup sync`.
+- "Add a new agent section, fix the linker, change sync behavior, add tooling" → public repo is correct.
+- Unsure whether content is shareable → default private; promote to public only on explicit request.
+
+**Audit (mechanical guardrail):** run `pnpm audit:harness` — it fails when content paths are public-tracked, when both repos track the same file, and warns on unclassified public files or unsaved payload. Run it after any change that adds files, and mention its result. `pnpm check` covers sync state; `pnpm audit:harness` covers the harness boundary. The 12h auto-sync job runs it too and notifies on failure.
+
+Never `git add` a file under `rules/`, `skills/` (except `skills/harness/`), `Agent Learning/`, `.obsidian/`, `review-state/`, or the two machine-specific profile files to the public repo — they are gitignored; if `git add -f` or a `.gitignore` edit is needed, stop and re-route to the private payload instead.
+
 ## Source layout
 
 - This public repo is harness only; all content is private payload. Do not add content skills here.

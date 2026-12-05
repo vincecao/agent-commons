@@ -215,6 +215,77 @@ cmd_check() {
   fi
   echo "all synced"
 }
+# audit: enforce the harness-only split. Public repo = tooling; every byte of
+# personal/work content must live in the private payload (gitignored here,
+# tracked by .git-private). Exit 1 on any violation.
+cmd_audit() {
+  local problems=0 f
+
+  # 1. Public-tracked file that is ALSO private-tracked: the two repos must
+  #    never overlap; `save` untracks these, so a hit means drift.
+  if [[ -d "$PRIVATE_GIT_DIR" ]]; then
+    local overlap
+    overlap="$(comm -12 <(pgit ls-files | sort) <(git -C "$ROOT" ls-files | sort) || true)"
+    if [[ -n "$overlap" ]]; then
+      printf 'FAIL overlap (tracked by both repos; run `pnpm backup save` to untrack from private):\n%s\n' "$overlap" | sed 's/^/  /'
+      problems=1
+    fi
+  fi
+
+  # 2. Content-looking paths that escaped the .gitignore and are public-tracked.
+  #    rules/ and skills/ are private except skills/harness/; profiles carry only
+  #    the shareable entrypoints listed below; Agent Learning/ and review-state/
+  #    are private. Anything else under them is a leak.
+  local leaks
+  leaks="$(git -C "$ROOT" ls-files \
+    | grep -E '^(rules/|skills/|Agent Learning/|\.obsidian/|review-state/|goldfish/|profiles/omp/mcp\.json|profiles/claude/RULES\.md)' \
+    | grep -vE '^skills/harness/' \
+    | grep -v '/\.gitkeep$' || true)"
+  if [[ -n "$leaks" ]]; then
+    printf 'FAIL public-tracked content (should be private payload):\n%s\n' "$leaks" | sed 's/^/  /'
+    problems=1
+  fi
+
+  # 3. Personal/work instructions in PUBLIC-tracked files outside the harness
+  #    surface. The public repo may only carry: tooling (scripts/, src/,
+  #    tests/, package files, docs), examples/, the shareable profile
+  #    entrypoints, and skills/harness/. Anything else tracked is suspect;
+  #    report it for human review rather than auto-judging content.
+  local suspicious
+  suspicious="$(git -C "$ROOT" ls-files \
+    | grep -vE '^(scripts/|src/|tests/|examples/|docs/|skills/harness/|profiles/)' \
+    | grep -vE '^(\.gitignore|\.agent-commons-id|\.npmrc|\.nvmrc|package\.json|pnpm-|tsconfig|tsup\.config|vitest\.config|README\.md|LICENSE|AGENTS\.md|mise\.toml)' \
+    | grep -v '/\.gitkeep$' || true)"
+  if [[ -n "$suspicious" ]]; then
+    printf 'WARN unclassified public-tracked files (verify they are harness, not personal content):\n%s\n' "$suspicious" | sed 's/^/  /'
+  fi
+
+  # 3b. profiles/ may only carry the shareable entrypoints; anything else
+  #     tracked there is either the two private files (already covered above)
+  #     or an unvetted addition.
+  local prof_extra
+  prof_extra="$(git -C "$ROOT" ls-files profiles/ \
+    | grep -vE '^profiles/(agents/README\.md|claude/CLAUDE\.md|codex/AGENTS\.md|cursor/rules/agent-commons\.mdc|gemini/GEMINI\.md|omp/(RULES\.md|TITLE_SYSTEM\.md|extensions/[^/]+)|opencode/AGENTS\.md|hermes/)' || true)"
+  if [[ -n "$prof_extra" ]]; then
+    printf 'WARN unvetted public-tracked profile files (verify shareable, else privatize):\n%s\n' "$prof_extra" | sed 's/^/  /'
+  fi
+
+  # 4. Payload files present on disk but never saved to the private repo.
+  if [[ -d "$PRIVATE_GIT_DIR" ]]; then
+    local unsaved
+    unsaved="$(new_payload | head -20 || true)"
+    if [[ -n "$unsaved" ]]; then
+      printf 'WARN private payload not saved yet (run `pnpm backup sync`):\n%s\n' "$unsaved" | sed 's/^/  /'
+    fi
+  fi
+
+  if [[ "$problems" -eq 0 ]]; then
+    echo "audit: harness boundary clean (warnings above are advisory)"
+    return 0
+  fi
+  echo "audit: FAIL — move the flagged content into the private payload"
+  return 1
+}
 
 cmd_push() {
   require_init
@@ -265,6 +336,7 @@ case "${1:-}" in
   sync) shift; cmd_sync "${1:-}" ;;
   check) shift; cmd_check "$@" ;;
   pull) cmd_pull ;;
+  audit) cmd_audit ;;
   restore) shift; cmd_restore "${1:-}" ;;
   git) require_init; shift; pgit "$@" ;;
   *)
@@ -279,6 +351,8 @@ usage: $0 <command>
   push              push the private branch to the private remote
   pull              fast-forward the private branch from the private remote
   restore [--force] clone/checkout the payload onto a fresh machine
+  audit             enforce harness-only split: public repo holds tooling only,
+                    personal/work content must be private payload (exit 1 on leak)
   git <args...>     run any git command against the private repo
 
 remote: $PRIVATE_REMOTE (override with AGENT_COMMONS_PRIVATE_REMOTE)

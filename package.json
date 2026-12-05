@@ -11,6 +11,7 @@
     "sync": "tsx scripts/sync-agent-commons.ts",
     "backup": "bash scripts/private-backup.sh",
     "check": "bash scripts/private-backup.sh check",
+    "audit:harness": "bash scripts/private-backup.sh audit",
     "build": "tsup",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
