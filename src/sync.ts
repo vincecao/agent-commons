@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
 import { sortedEntries, timestampForBackup } from "./fs-utils";
 import { collectRules, collectSkills, listLayers, type LayerItem } from "./layers";
 import { linkPath, pruneLinks, type LinkContext, type LinkTotals } from "./linker";
@@ -63,6 +63,7 @@ function assertKnownLayers(root: string, layers?: readonly string[]): void {
 function linkSection(root: string, section: AgentSection, context: LinkContext, layers?: readonly string[]): void {
   const profiles = join(root, "profiles", section.name);
   if (existsSync(profiles)) linkProfiles(profiles, section.profileRoot, context);
+  warnMcpServerPaths(join(profiles, "mcp.json"), context);
 
   // Skills and rules share one shape: layered sources flattened into one destination directory.
   const contents = [
@@ -94,5 +95,35 @@ function linkProfiles(srcRoot: string, destRoot: string, context: LinkContext): 
     } else if (entry.isFile() || entry.isSymbolicLink()) {
       linkPath(src, dest, context);
     }
+  }
+}
+
+// mcp.json is machine-specific payload (gitignored) and may carry absolute binary paths that go
+// stale when the file syncs to another machine or the user account changes. OMP spawns stdio
+// commands literally (no $HOME/~ expansion), so a missing path fails the whole server at connect.
+// Warn instead of failing: a remote box may legitimately not have a given binary.
+function warnMcpServerPaths(mcpJson: string, context: LinkContext): void {
+  if (!existsSync(mcpJson)) return;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(mcpJson, "utf8"));
+  } catch {
+    return; // malformed mcp.json is the agent's problem, not the sync's
+  }
+
+  if (typeof parsed !== "object" || parsed === null || !("mcpServers" in parsed)) return;
+  const servers = parsed.mcpServers;
+  if (typeof servers !== "object" || servers === null || Array.isArray(servers)) return;
+
+  for (const [name, server] of Object.entries(servers)) {
+    const command =
+      typeof server === "object" && server !== null && !Array.isArray(server) && "command" in server
+        ? server.command
+        : undefined;
+    // Bare names are not resolved through PATH either (spawnRaw, not spawn), so only absolute
+    // paths are checkable here.
+    if (typeof command !== "string" || !isAbsolute(command) || existsSync(command)) continue;
+    context.log(`warn   mcp.json server "${name}": command not found: ${command}`);
   }
 }
