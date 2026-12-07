@@ -17,4 +17,4 @@ Keep shared rules in `rules/`; this profile file may summarize or point to them.
 ## Herdr
 
 - At session start, if `HERDR_ENV=1`, read `skill://herdr-session-titles` before beginning the user's task.
-- Keep the current Herdr workspace title aligned with the session objective; PR review titles must use the exact PR title.
+- Herdr labels lead with the PR number and Linear ticket (`#<PR> <LFD-ticket> <title>`); the `herdr-session-title` extension writes them, so don't rename the workspace manually in OMP.

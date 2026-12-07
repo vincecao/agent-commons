@@ -1,5 +1,6 @@
 // Keeps Herdr workspace labels aligned with OMP session titles.
 // The official Herdr integration owns lifecycle state; this extension owns labels only.
+// Label shape: `#<PR> <LFD-ticket> <title>`, so the sidebar shows the PR first even when truncated.
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -8,6 +9,11 @@ const execFileAsync = promisify(execFile);
 const workspaceId = process.env.HERDR_WORKSPACE_ID;
 const enabled = process.env.HERDR_ENV === "1" && !!workspaceId;
 const reviewPattern = /\breview(?:ing)?\b/i;
+const ticketPattern = /\bLFD-\d+\b/i;
+const labelPrefixPattern = /^(?:#(\d+)\s+)?(?:(LFD-\d+)\s+)?/i;
+const closeSuffixPattern = /\s*\((?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+)?LFD-\d+\)\s*$/i;
+const leadingTicketPattern = /^LFD-\d+[\s:-]*/i;
+const trunkBranches: Record<string, true> = { "": true, main: true, master: true };
 
 interface PiApi {
   getSessionName(): string | undefined;
@@ -18,6 +24,18 @@ interface PiApi {
 
 interface AgentEndEvent {
   messages?: unknown[];
+}
+
+interface PullRequest {
+  number: number;
+  title: string;
+  headRefName: string;
+}
+
+export interface LabelParts {
+  pr?: number;
+  ticket?: string;
+  base: string;
 }
 
 function userText(messages: unknown[]): string {
@@ -80,20 +98,70 @@ function reviewTarget(text: string): string | undefined {
   return text.match(/\b(?:PR|pull request)\s*#?(\d+)\b/i)?.[1];
 }
 
-async function resolveReviewTitle(messages: unknown[]): Promise<string | undefined> {
-  const text = userText(messages);
-  if (!reviewPattern.test(text)) return;
+export function findTicket(text: string): string | undefined {
+  return text.match(ticketPattern)?.[0].toUpperCase();
+}
 
-  const target = reviewTarget(text);
-  const args = ["pr", "view", ...(target ? [target] : []), "--json", "title", "--jq", ".title"];
+/** Drops the ticket reference a PR title repeats once the label already leads with it. */
+export function cleanPrTitle(title: string): string {
+  return title.replace(closeSuffixPattern, "").replace(leadingTicketPattern, "").trim();
+}
 
+/** Splits a label written by `composeLabel` back into parts, so re-labelling never double-prefixes. */
+export function parseLabel(label: string): LabelParts {
+  const match = label.match(labelPrefixPattern);
+  const pr = match?.[1] ? Number(match[1]) : undefined;
+  const ticket = match?.[2]?.toUpperCase();
+
+  return { pr, ticket, base: label.slice(match?.[0].length ?? 0).trim() };
+}
+
+export function composeLabel({ pr, ticket, base }: LabelParts): string {
+  return [pr ? `#${pr}` : undefined, ticket, base].filter(Boolean).join(" ");
+}
+
+function isPullRequest(value: unknown): value is PullRequest {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "number" in value &&
+    typeof value.number === "number" &&
+    "title" in value &&
+    typeof value.title === "string" &&
+    "headRefName" in value &&
+    typeof value.headRefName === "string"
+  );
+}
+
+async function run(command: string, args: string[]): Promise<string | undefined> {
   try {
-    const { stdout } = await execFileAsync("gh", args, {
+    const { stdout } = await execFileAsync(command, args, {
       cwd: process.cwd(),
       timeout: 5000,
       maxBuffer: 64 * 1024,
     });
-    return stdout.trim() || undefined;
+    return stdout.trim();
+  } catch {
+    return;
+  }
+}
+
+/** Without a target, resolves the PR of the current branch; trunk branches never have one. */
+async function viewPullRequest(target?: string): Promise<PullRequest | undefined> {
+  if (!target && trunkBranches[(await run("git", ["branch", "--show-current"])) ?? ""]) return;
+
+  const stdout = await run("gh", [
+    "pr",
+    "view",
+    ...(target ? [target] : []),
+    "--json",
+    "number,title,headRefName",
+  ]);
+  if (!stdout) return;
+
+  try {
+    const parsed: unknown = JSON.parse(stdout);
+    return isPullRequest(parsed) ? parsed : undefined;
   } catch {
     return;
   }
@@ -101,15 +169,28 @@ async function resolveReviewTitle(messages: unknown[]): Promise<string | undefin
 
 export default function (pi: PiApi) {
   if (!enabled || !workspaceId) return;
+  const workspace = workspaceId;
 
   let lastLabel: string | undefined;
 
   async function syncTitle(messages: unknown[] = []) {
     const text = userText(messages);
-    const reviewTitle = await resolveReviewTitle(messages);
     const sessionTitle = pi.getSessionName()?.trim();
-    const label = reviewTitle ? `Review: ${reviewTitle}` : sessionTitle || fallbackTitle(text);
-    if (!label) return;
+    const current = sessionTitle ? parseLabel(sessionTitle) : undefined;
+    const reviewing = reviewPattern.test(text);
+    const target = reviewing ? reviewTarget(text) : undefined;
+
+    // An explicit review target can switch PRs; otherwise keep the known PR, or pick up the
+    // branch PR once it exists (it may be created mid-session).
+    const pr = target || !current?.pr ? await viewPullRequest(target) : undefined;
+
+    const base =
+      pr && reviewing ? `Review: ${cleanPrTitle(pr.title)}` : current?.base || fallbackTitle(text);
+    if (!base) return;
+
+    const ticket =
+      (pr && findTicket(`${pr.title} ${pr.headRefName}`)) ?? current?.ticket ?? findTicket(text);
+    const label = composeLabel({ pr: pr?.number ?? current?.pr, ticket, base });
 
     if (label !== sessionTitle) {
       try {
@@ -122,7 +203,7 @@ export default function (pi: PiApi) {
     if (label === lastLabel) return;
 
     try {
-      await execFileAsync("herdr", ["workspace", "rename", workspaceId, label], {
+      await execFileAsync("herdr", ["workspace", "rename", workspace, label], {
         timeout: 5000,
         maxBuffer: 64 * 1024,
       });
