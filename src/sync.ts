@@ -44,6 +44,8 @@ export function syncAgentCommons(options: SyncOptions): SyncSummary {
     linkSection(root, section, context, options.layers);
   }
 
+  warnMcpProfileDivergence(root, sections, log);
+
   log("");
   log(`Done. Agent commons linked from ${root}.`);
 
@@ -95,6 +97,39 @@ function linkProfiles(srcRoot: string, destRoot: string, context: LinkContext): 
     } else if (entry.isFile() || entry.isSymbolicLink()) {
       linkPath(src, dest, context);
     }
+  }
+}
+
+// MCP servers are declared per section (profiles/<section>/mcp.json, gitignored payload), but the
+// *names* are a shared contract: a rule may promise `mcp__linear__*` while only one harness has a
+// `linear` server, which sends other harnesses searching forever for a tool that will never load.
+// Warn (never fail) when a server present in one selected section's mcp.json is missing from
+// another selected section that also ships an mcp.json, so the gap shows at sync time, not mid-task.
+function warnMcpProfileDivergence(root: string, sections: readonly AgentSection[], log: (line: string) => void): void {
+  const bySection = new Map<string, Set<string>>();
+  for (const section of sections) {
+    const names = mcpServerNames(join(root, "profiles", section.name, "mcp.json"));
+    if (names) bySection.set(section.name, names);
+  }
+  if (bySection.size < 2) return;
+
+  const union = new Set([...bySection.values()].flatMap(names => [...names]));
+  for (const [section, names] of bySection) {
+    const missing = [...union].filter(name => !names.has(name)).sort();
+    if (missing.length > 0) log(`warn   mcp.json divergence: "${section}" is missing server(s) present elsewhere: ${missing.join(", ")}`);
+  }
+}
+
+function mcpServerNames(mcpJson: string): Set<string> | null {
+  if (!existsSync(mcpJson)) return null;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(mcpJson, "utf8"));
+    if (typeof parsed !== "object" || parsed === null || !("mcpServers" in parsed)) return null;
+    const servers = parsed.mcpServers;
+    if (typeof servers !== "object" || servers === null || Array.isArray(servers)) return null;
+    return new Set(Object.keys(servers));
+  } catch {
+    return null; // malformed mcp.json is the agent's problem, not the sync's
   }
 }
 

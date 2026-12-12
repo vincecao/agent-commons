@@ -238,7 +238,7 @@ cmd_audit() {
   #    are private. Anything else under them is a leak.
   local leaks
   leaks="$(git -C "$ROOT" ls-files \
-    | grep -E '^(rules/|skills/|Agent Learning/|\.obsidian/|review-state/|goldfish/|profiles/omp/mcp\.json|profiles/claude/RULES\.md)' \
+    | grep -E '^(rules/|skills/|Agent Learning/|\.obsidian/|review-state/|goldfish/|profiles/omp/mcp\.json|profiles/claude/(RULES\.md|mcp\.json))' \
     | grep -vE '^skills/harness/' \
     | grep -v '/\.gitkeep$' || true)"
   if [[ -n "$leaks" ]]; then

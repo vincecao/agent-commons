@@ -39,6 +39,7 @@ yarn-error.log*
 
 # machine- or employer-specific profile entrypoints (private payload)
 /profiles/omp/mcp.json
+/profiles/claude/mcp.json
 /profiles/claude/RULES.md
 
 # private payload repo (see scripts/private-backup.sh)

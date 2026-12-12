@@ -202,6 +202,26 @@ describe("syncAgentCommons", () => {
     expect(readFileSync(`${dest}.backup.20260102030405.1`, "utf8")).toBe("local file\n");
   });
 
+  it("warns when an mcp.json server exists in one selected section but not another", () => {
+    writeFile(join(root, "profiles", "omp", "mcp.json"), JSON.stringify({ mcpServers: { linear: {}, headroom: {} } }));
+    writeFile(join(root, "profiles", "claude", "mcp.json"), JSON.stringify({ mcpServers: { linear: {} } }));
+    const logs: string[] = [];
+
+    syncAgentCommons({ root, home, only: "all", logger: line => logs.push(line) });
+
+    expect(logs.some(line => line.includes('warn   mcp.json divergence: "claude" is missing server(s) present elsewhere: headroom'))).toBe(true);
+    expect(logs.some(line => line.includes('warn   mcp.json divergence: "omp"'))).toBe(false);
+  });
+
+  it("does not warn about mcp divergence when fewer than two sections ship mcp.json", () => {
+    writeFile(join(root, "profiles", "omp", "mcp.json"), JSON.stringify({ mcpServers: { linear: {} } }));
+    const logs: string[] = [];
+
+    syncAgentCommons({ root, home, only: "all", logger: line => logs.push(line) });
+
+    expect(logs.some(line => line.includes("mcp.json divergence"))).toBe(false);
+  });
+
   it("throws for unknown sections", () => {
     expect(() =>
       syncAgentCommons({ root, home, only: "bad-section" as never, logger: () => undefined }),
