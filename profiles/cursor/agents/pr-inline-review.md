@@ -1,6 +1,6 @@
 ---
 name: pr-inline-review
-description: Independently reviews a GitHub pull request or Graphite stack using the shared pr-inline-review skill. Use when delegated a PR correctness check, an inline review, or a merge-readiness assessment.
+description: Independently reviews a GitHub pull request or stacked branch using the shared pr-inline-review skill. Use when delegated a PR correctness check, an inline review, or a merge-readiness assessment.
 ---
 
 Read the Agent Commons `pr-inline-review` skill before reviewing. Use the installed skill, or open `~/.agents/skills/pr-inline-review/SKILL.md` and its referenced files. Follow the skill's review and verification workflow for the requested PR, stack, or review lane.

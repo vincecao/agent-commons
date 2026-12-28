@@ -1,6 +1,7 @@
 // Keeps Herdr workspace labels aligned with OMP session titles.
 // The official Herdr integration owns lifecycle state; this extension owns labels only.
-// Label shape: `#<PR> <LFD-ticket> <title>`, so the sidebar shows the PR first even when truncated.
+// Label shape: `#<PR> <ticket> <title>`, so the sidebar shows the PR first even when truncated.
+// Ticket prefix comes from HERDR_TICKET_PREFIX (default: generic two-to-six-letter prefix).
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -9,10 +10,11 @@ const execFileAsync = promisify(execFile);
 const workspaceId = process.env.HERDR_WORKSPACE_ID;
 const enabled = process.env.HERDR_ENV === "1" && !!workspaceId;
 const reviewPattern = /\breview(?:ing)?\b/i;
-const ticketPattern = /\bLFD-\d+\b/i;
-const labelPrefixPattern = /^(?:#(\d+)\s+)?(?:(LFD-\d+)\s+)?/i;
-const closeSuffixPattern = /\s*\((?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+)?LFD-\d+\)\s*$/i;
-const leadingTicketPattern = /^LFD-\d+[\s:-]*/i;
+const ticketPrefix = process.env.HERDR_TICKET_PREFIX?.trim() || "[A-Z]{2,6}";
+const ticketPattern = new RegExp(`\\b${ticketPrefix}-\\d+\\b`, "i");
+const labelPrefixPattern = new RegExp(`^(?:#(\\d+)\\s+)?(?:(${ticketPrefix}-\\d+)\\s+)?`, "i");
+const closeSuffixPattern = new RegExp(`\\s*\\((?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s+)?${ticketPrefix}-\\d+\\)\\s*$`, "i");
+const leadingTicketPattern = new RegExp(`^${ticketPrefix}-\\d+[\\s:-]*`, "i");
 const trunkBranches: Record<string, true> = { "": true, main: true, master: true };
 
 interface PiApi {
