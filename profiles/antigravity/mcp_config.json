@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "headroom": {
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "exec \"$HOME/.local/bin/headroom\" mcp serve"
+      ]
+    },
+    "notion": {
+      "url": "https://mcp.notion.com/mcp"
+    },
+    "slack": {
+      "url": "https://mcp.slack.com/mcp"
+    }
+  }
+}
