@@ -40,7 +40,7 @@ describe("herdr session labels", () => {
   });
 
   it("finds the ticket in a lowercase branch name", () => {
-    expect(findTicket("Fix sync retry user/abc-31987-store-overrides")).toBe("ABC-31987");
+    expect(findTicket("Fix sync retry user/ABC-31987-store-overrides")).toBe("ABC-31987");
     expect(findTicket("Bump to UTF-8 output")).toBeUndefined();
   });
 

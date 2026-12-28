@@ -11,10 +11,10 @@ const workspaceId = process.env.HERDR_WORKSPACE_ID;
 const enabled = process.env.HERDR_ENV === "1" && !!workspaceId;
 const reviewPattern = /\breview(?:ing)?\b/i;
 const ticketPrefix = process.env.HERDR_TICKET_PREFIX?.trim() || "[A-Z]{2,6}";
-const ticketPattern = new RegExp(`\\b${ticketPrefix}-\\d+\\b`, "i");
-const labelPrefixPattern = new RegExp(`^(?:#(\\d+)\\s+)?(?:(${ticketPrefix}-\\d+)\\s+)?`, "i");
-const closeSuffixPattern = new RegExp(`\\s*\\((?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s+)?${ticketPrefix}-\\d+\\)\\s*$`, "i");
-const leadingTicketPattern = new RegExp(`^${ticketPrefix}-\\d+[\\s:-]*`, "i");
+const ticketPattern = new RegExp(`\\b${ticketPrefix}-\\d+\\b`);
+const labelPrefixPattern = new RegExp(`^(?:#(\\d+)\\s+)?(?:(${ticketPrefix}-\\d+)\\s+)?`);
+const closeSuffixPattern = new RegExp(`\\s*\\((?:(?:[Cc]lose[sd]?|[Ff]ix(?:e[sd])?|[Rr]esolve[sd]?)\\s+)?${ticketPrefix}-\\d+\\)\\s*$`);
+const leadingTicketPattern = new RegExp(`^${ticketPrefix}-\\d+[\\s:-]*`);
 const trunkBranches: Record<string, true> = { "": true, main: true, master: true };
 
 interface PiApi {
