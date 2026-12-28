@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { hostname } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command, InvalidArgumentError } from "commander";
 import { parseLayerList } from "../src/layers";
+import { loadMachineConfig, resolveLayers } from "../src/machine-config";
 import { SECTION_NAMES, isSectionSelection, type SectionSelection } from "../src/sections";
 import { syncAgentCommons } from "../src/sync";
 
@@ -33,14 +35,25 @@ program
     const root = resolve(options.root ?? findRepoRoot(dirname(fileURLToPath(import.meta.url))));
     const home = resolve(options.home);
 
+    const machineConfig = loadMachineConfig(root);
+    const layers = resolveLayers(root, options.layers, process.env.AGENT_COMMONS_LAYERS);
+
     syncAgentCommons({
       root,
       home,
       only: options.only,
-      // The flag wins; the variable lets each machine or container keep its own standing selection.
-      layers: options.layers ?? parseLayerList(process.env.AGENT_COMMONS_LAYERS),
+      // Resolution order: --layers flag, $AGENT_COMMONS_LAYERS, machines.yml, all layers.
+      layers,
       dryRun: options.dryRun ?? false,
     });
+
+    // Machine env vars are informational: agents read machines.yml directly; scripts use ${VAR:-default}.
+    if (machineConfig?.env && Object.keys(machineConfig.env).length > 0) {
+      console.log(`\nMachine env (${hostname()}):`);
+      for (const [key, value] of Object.entries(machineConfig.env)) {
+        console.log(`  ${key}=${value}`);
+      }
+    }
 
     warnUnsyncedPayload(root);
   });

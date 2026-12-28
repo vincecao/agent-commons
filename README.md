@@ -127,7 +127,23 @@ rules/<layer>/<rule>.md
 - Installed names are flat, so a skill or rule name must be unique across layers; sync fails on a duplicate and names both paths.
 - Only one level of layers is read. Deeper folders belong to the skill. Dot-folders and `node_modules` are never layers; a layer may be a symlink to a folder elsewhere.
 - An unknown name in `--layers` is an error, so a typo cannot uninstall everything.
-- `AGENT_COMMONS_LAYERS` (comma- or space-separated) is the standing selection for a machine or container; `--layers` overrides it. Set it once in your shell profile instead of repeating the flag.
+- Layer selection resolves in order: `--layers` flag → `$AGENT_COMMONS_LAYERS` → `machines.yml` → all layers. `machines.yml` (gitignored, private payload) maps hostnames to per-machine layers and env vars:
+
+  ```yaml
+  machines:
+    my-laptop:
+      layers: base,local,personal,personal-cloud,harness,cloud,cloud-claude
+      env:
+        LIGHTFIELD_REPO: $HOME/lightfield
+    work-mac:
+      layers: base,work,work-local,local,harness
+      env:
+        LIGHTFIELD_REPO: $HOME/repo/lightfield
+  defaults:  # optional fallback when hostname has no entry
+    layers: base,harness
+  ```
+
+  `pnpm sync` prints the resolved env vars; agents read `machines.yml` directly, and scripts use `${VAR:-default}`.
 - Profile entrypoints that import a rule by name (for example `@rules/<file>.md`) need the layer holding that rule to stay selected.
 
 ### Payload cloned beside the harness (cloud containers, CI)
