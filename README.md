@@ -148,8 +148,8 @@ Cloud/agent-container sessions (Claude Code cloud, Devin, Codex cloud, CI runner
 
 | Context | Typical layers |
 |---|---|
-| Personal | `personal`, `personal-cloud`, `base`, `local` |
-| Work | `work`, `work-cloud`, `base`, `local` |
+| Personal | `personal`, `personal-cloud`, `cloud`, `cloud-claude`, `base` |
+| Work | `work`, `work-cloud`, `cloud`, `cloud-claude`, `base` |
 
 When in doubt, ask — do not guess from the repo or task text. A work session must not pull personal layers and vice versa.
 
@@ -161,7 +161,7 @@ gh repo clone vincecao/agent-commons ~/agent-commons && cd ~/agent-commons
 # 2. provide the private payload — either restore through .git-private,
 #    or clone agent-commons-sync as a sibling and attach it:
 git clone https://github.com/vincecao/agent-commons-sync.git ../agent-commons-payload
-AGENT_COMMONS_LAYERS=work-cloud,base,local bash scripts/attach-payload.sh ../agent-commons-payload
+AGENT_COMMONS_LAYERS=work,work-cloud,cloud,cloud-claude,base bash scripts/attach-payload.sh ../agent-commons-payload
 # 3. install agent CLIs' config as usual
 pnpm install && pnpm sync
 ```
