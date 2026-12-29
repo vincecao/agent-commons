@@ -16,9 +16,10 @@ credential.
 | [`test.yaml`](test.yaml) | `pnpm test` (`vitest run`, tests under `tests/`) | `pnpm install --frozen-lockfile`, then `pnpm test` |
 
 The disposable worktree has no `node_modules`, so the install runs inside the
-job. Activate the manifest's verified tool versions on the selected host; on a
-host whose default tools differ, wrap the command with the matching mise
-versions (for example `mise exec node@22.23.5 pnpm@10.28.0 -- ...`).
+job. Activate the `node` and `pnpm` versions declared in `test.yaml` on the
+selected host — and in the shell that launches `compute.run`, so the forwarded
+`PATH` resolves them — before running. Keep the version declaration in the
+manifest rather than repeating it in the audited command.
 
 ## Running one workload
 
@@ -35,8 +36,15 @@ uv run --no-project --python 3.12 --with-requirements compute/requirements.txt \
   --workload "$AGENT_COMMONS_DIR/workloads/test.yaml" --workload-trust trusted \
   --repo "$AGENT_COMMONS_DIR" --revision <approved-commit> \
   --env PATH --env HOME \
-  -- /bin/sh -c 'set -e; mise exec node@22.23.5 pnpm@10.28.0 -- pnpm install --frozen-lockfile; mise exec node@22.23.5 pnpm@10.28.0 -- pnpm test'
+  -- /bin/sh -c 'set -e; pnpm install --frozen-lockfile; pnpm test'
 ```
+
+This is the verified local-transport invocation: controller and worker share
+tools and caches, so forwarding `PATH` and `HOME` is appropriate. Over SSH
+those flags forward controller paths and can hide worker-installed tools or
+caches; use a worker-appropriate job environment there. Worker prerequisites
+only guarantee `sh`, `git` and `python3`, so an SSH worker must also provide the
+declared `node` and `pnpm` versions.
 
 `--host` may be omitted when exactly one eligible host exists; the planner
 selects the host from the manifest's requirements and owner-approved inventory.
